@@ -38,6 +38,7 @@ const todoSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']),
   status: z.enum(['pending', 'in_progress', 'completed']),
   due_date: z.date().optional(),
+  assigned_to: z.string().optional(),
 });
 
 type TodoFormValues = z.infer<typeof todoSchema>;
@@ -47,9 +48,10 @@ interface TodoFormProps {
   onSubmit: (data: TodoFormValues & { attachments?: File[] }) => Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  users?: Array<{ id: number; name: string; email: string }>;
 }
 
-export function TodoForm({ todo, onSubmit, onCancel, isLoading = false }: TodoFormProps) {
+export function TodoForm({ todo, onSubmit, onCancel, isLoading = false, users = [] }: TodoFormProps) {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
 
@@ -61,6 +63,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading = false }: TodoFo
       priority: todo?.priority || 'medium',
       status: todo?.status || 'pending',
       due_date: todo?.due_date ? new Date(todo.due_date) : undefined,
+      assigned_to: todo?.assigned_to?.toString() || '',
     },
   });
 
@@ -183,6 +186,31 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading = false }: TodoFo
             )}
           />
         </div>
+
+        <FormField
+          control={form.control}
+          name="assigned_to"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Assign To</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select user to assign" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {users.map((user) => (
+                    <SelectItem key={user.id} value={user.id.toString()}>
+                      {user.name} ({user.email})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
         <FormField
           control={form.control}

@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromToken } from './auth';
+import { ensureDatabaseInitialized } from './database';
 
 export async function authMiddleware(request: NextRequest) {
-  const token = request.cookies.get('auth-token')?.value;
+  await ensureDatabaseInitialized();
+  
+  const token =
+    request.cookies.get('auth-token')?.value ||
+    request.headers.get('authorization')?.replace('Bearer ', '') ||
+    '';
   
   if (!token) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

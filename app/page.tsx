@@ -11,17 +11,14 @@ export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    // Check if user is already logged in
-    const token = document.cookie
-      .split('; ')
-      .find(row => row.startsWith('auth-token='))
-      ?.split('=')[1];
-
-    if (token) {
-      // TODO: Validate token and redirect based on role
-      // For now, just redirect to dashboard
-      router.push('/dashboard');
-    }
+    // Check if user is already logged in using server cookie
+    fetch('/api/auth/me')
+      .then((response) => {
+        if (response.ok) {
+          router.push('/dashboard');
+        }
+      })
+      .catch(() => {/* ignore */});
   }, [router]);
 
   const features = [

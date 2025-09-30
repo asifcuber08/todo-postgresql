@@ -1,7 +1,11 @@
+// lib/auth.ts
+// This file should only be imported in server-side contexts (API routes, Server Components)
+
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { pool } from './database';
 
+// Ensure JWT_SECRET is set; fallback is only for development
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret';
 
 export interface User {
@@ -40,14 +44,14 @@ export async function getUserFromToken(token: string): Promise<User | null> {
   const decoded = verifyToken(token);
   if (!decoded) return null;
 
-  const client = await pool.connect();
   try {
-    const result = await client.query(
+    const { rows } = await pool.query(
       'SELECT id, email, name, role, avatar FROM users WHERE id = $1',
       [decoded.userId]
     );
-    return result.rows[0] || null;
-  } finally {
-    client.release();
+    return rows[0] || null;
+  } catch (error) {
+    console.error('Error getting user from token:', error);
+    return null;
   }
 }

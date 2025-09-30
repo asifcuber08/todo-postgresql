@@ -1,10 +1,11 @@
+// app/dashboard/todos/page.tsx
 'use client';
 
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sidebar } from '@/components/ui/sidebar';
-import { CheckSquare, Clock, AlertCircle, TrendingUp, FileText, Users } from 'lucide-react';
-// Fetch user via server API to avoid bundling server-only modules in client
+import { CheckSquare, Clock, AlertCircle, TrendingUp, FileText } from 'lucide-react';
+import { Notifications } from '@/components/ui/notifications';
 
 interface User {
   id: number;
@@ -36,22 +37,8 @@ export default function DashboardPage() {
   useEffect(() => {
     const loadUserAndStats = async () => {
       try {
-        const token = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('auth-token='))
-          ?.split('=')[1];
-
-        if (!token) {
-          window.location.href = '/auth/login';
-          return;
-        }
-
-        const meRes = await fetch('/api/auth/me', {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-          cache: 'no-store',
-        });
+        // Fetch user data using server cookie
+        const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
 
         if (!meRes.ok) {
           window.location.href = '/auth/login';
@@ -60,15 +47,10 @@ export default function DashboardPage() {
 
         const me = await meRes.json();
         const userData = me.user;
-
         setUser(userData);
 
-        // Fetch stats
-        const response = await fetch('/api/todos', {
-          headers: {
-            'Cookie': `auth-token=${token}`,
-          },
-        });
+        // Fetch todos stats
+        const response = await fetch('/api/todos');
 
         if (response.ok) {
           const data = await response.json();
@@ -79,12 +61,15 @@ export default function DashboardPage() {
             pending: todos.filter((t: any) => t.status === 'pending').length,
             in_progress: todos.filter((t: any) => t.status === 'in_progress').length,
             completed: todos.filter((t: any) => t.status === 'completed').length,
-            overdue: todos.filter((t: any) => 
-              t.due_date && new Date(t.due_date) < new Date() && t.status !== 'completed'
+            overdue: todos.filter(
+              (t: any) =>
+                t.due_date && new Date(t.due_date) < new Date() && t.status !== 'completed'
             ).length,
           };
 
           setStats(newStats);
+        } else {
+          console.error('Failed to fetch todos:', response.status);
         }
       } catch (error) {
         console.error('Error loading data:', error);
@@ -110,7 +95,7 @@ export default function DashboardPage() {
   return (
     <div className="flex h-screen bg-gray-50">
       <Sidebar user={user} />
-      
+
       <main className="flex-1 p-8 md:p-6 md:ml-0 ml-0">
         <div className="max-w-7xl mx-auto space-y-8">
           {/* Header */}
@@ -118,9 +103,7 @@ export default function DashboardPage() {
             <h1 className="text-3xl font-bold text-gray-900">
               Welcome back, {user.name}!
             </h1>
-            <p className="text-gray-600 mt-2">
-              Here's an overview of your todo activity
-            </p>
+            <p className="text-gray-600 mt-2">Here&apos;s an overview of your todo activity</p>
           </div>
 
           {/* Stats Grid */}
@@ -132,9 +115,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{stats.total}</div>
-                <p className="text-xs text-muted-foreground">
-                  All your todos
-                </p>
+                <p className="text-xs text-muted-foreground">All your todos</p>
               </CardContent>
             </Card>
 
@@ -145,9 +126,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-yellow-600">{stats.pending}</div>
-                <p className="text-xs text-muted-foreground">
-                  Not started yet
-                </p>
+                <p className="text-xs text-muted-foreground">Not started yet</p>
               </CardContent>
             </Card>
 
@@ -158,9 +137,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-blue-600">{stats.in_progress}</div>
-                <p className="text-xs text-muted-foreground">
-                  Currently working
-                </p>
+                <p className="text-xs text-muted-foreground">Currently working</p>
               </CardContent>
             </Card>
 
@@ -171,9 +148,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-green-600">{stats.completed}</div>
-                <p className="text-xs text-muted-foreground">
-                  Successfully done
-                </p>
+                <p className="text-xs text-muted-foreground">Successfully done</p>
               </CardContent>
             </Card>
           </div>
@@ -187,7 +162,8 @@ export default function DashboardPage() {
                   Overdue Todos
                 </CardTitle>
                 <CardDescription className="text-red-600">
-                  You have {stats.overdue} overdue todo{stats.overdue > 1 ? 's' : ''} that need attention.
+                  You have {stats.overdue} overdue todo{stats.overdue > 1 ? 's' : ''} that need
+                  attention.
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -195,8 +171,10 @@ export default function DashboardPage() {
 
           {/* Quick Actions */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="cursor-pointer hover:shadow-md transition-shadow"
-                  onClick={() => window.location.href = '/dashboard/todos'}>
+            <Card
+              className="cursor-pointer hover:shadow-md transition-shadow"
+              onClick={() => (window.location.href = '/dashboard/todos')}
+            >
               <CardHeader>
                 <CardTitle className="flex items-center">
                   <CheckSquare className="h-5 w-5 mr-2 text-primary" />
@@ -204,14 +182,13 @@ export default function DashboardPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription>
-                  View, create, and edit your todos
-                </CardDescription>
+                <CardDescription>View, create, and edit your todos</CardDescription>
               </CardContent>
             </Card>
-
-            <Card className="cursor-pointer hover:shadow-md transition-shadow"
-                  onClick={() => window.location.href = '/dashboard/reports'}>
+            <Card
+              className="cursor-pointer hover:shadow-md transition-shadow"
+              onClick={() => (window.location.href = '/dashboard/reports')}
+            >
               <CardHeader>
                 <CardTitle className="flex items-center">
                   <TrendingUp className="h-5 w-5 mr-2 text-secondary" />
@@ -219,29 +196,13 @@ export default function DashboardPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription>
-                  Analyze your productivity and progress
-                </CardDescription>
+                <CardDescription>Analyze your productivity and progress</CardDescription>
               </CardContent>
             </Card>
           </div>
 
-          {/* Recent Activity */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Activity</CardTitle>
-              <CardDescription>
-                Your latest todo updates
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-6 text-muted-foreground">
-                <FileText className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No recent activity</p>
-                <p className="text-sm">Your todo updates will appear here</p>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Notifications */}
+          <Notifications userId={user.id} />
         </div>
       </main>
     </div>

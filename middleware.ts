@@ -18,10 +18,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth/login', request.url));
   }
 
-  // If has token and trying to access auth pages, redirect to appropriate dashboard
-  if (token && (pathname.startsWith('/auth/') || pathname === '/')) {
-    // Note: In a real app, you'd validate the token and check the role here
-    // For now, we'll redirect to the general dashboard
+  // If has token and trying to access the root page, send to dashboard
+  if (token && pathname === '/') {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 

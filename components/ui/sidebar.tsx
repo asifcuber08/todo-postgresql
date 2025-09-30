@@ -37,6 +37,7 @@ interface SidebarProps {
 const userNavItems = [
   { name: 'Dashboard', href: '/dashboard', icon: Home },
   { name: 'My Todos', href: '/dashboard/todos', icon: CheckSquare },
+  { name: 'Files', href: '/dashboard/files', icon: FileText },
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3 },
   { name: 'Profile', href: '/dashboard/profile', icon: Settings },
 ];
@@ -58,7 +59,7 @@ export function Sidebar({ user }: SidebarProps) {
 
   const handleLogout = async () => {
     document.cookie = 'auth-token=; Max-Age=0; path=/';
-    router.push('/auth/login');
+    router.push('/');
   };
 
   const SidebarContent = () => (

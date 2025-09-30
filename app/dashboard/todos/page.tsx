@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -23,10 +23,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Plus, Edit, Trash2, Calendar, Paperclip } from 'lucide-react';
+import { Plus, Edit, Trash2, Calendar, Paperclip, Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { getUserFromToken } from '@/lib/auth';
+import { getUserFromToken } from '@/lib/auth-client';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DraggableTodo } from '@/components/ui/draggable-todo';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 
 interface User {
   id: number;
@@ -46,34 +63,32 @@ interface Todo {
   attachments: string[];
   created_at: string;
   updated_at: string;
+  created_by_name?: string;
+  assigned_to_name?: string;
+  assigned_to?: number;
 }
 
 export default function TodosPage() {
   const [user, setUser] = useState<User | null>(null);
   const [todos, setTodos] = useState<Todo[]>([]);
+  const [users, setUsers] = useState<Array<{ id: number; name: string; email: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [deletingTodo, setDeletingTodo] = useState<Todo | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'assigned_to_me' | 'created_by_me'>('all');
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
-
-      if (!token) {
-        window.location.href = '/auth/login';
-        return;
-      }
-
-      const userData = await getUserFromToken(token);
+      const userData = await getUserFromToken('');
       if (!userData) {
         window.location.href = '/auth/login';
         return;
@@ -81,15 +96,20 @@ export default function TodosPage() {
 
       setUser(userData);
 
-      const response = await fetch('/api/todos', {
-        headers: {
-          'Cookie': `auth-token=${token}`,
-        },
-      });
+      // Load todos with current filter
+      const todosResponse = await fetch(`/api/todos?filter=${filter}`);
 
-      if (response.ok) {
-        const data = await response.json();
+      if (todosResponse.ok) {
+        const data = await todosResponse.json();
         setTodos(data.todos);
+      }
+
+      // Load users for assignment dropdown
+      const usersResponse = await fetch('/api/admin/users');
+
+      if (usersResponse.ok) {
+        const usersData = await usersResponse.json();
+        setUsers(usersData.users);
       }
     } catch (error) {
       console.error('Error loading data:', error);
@@ -97,7 +117,11 @@ export default function TodosPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleSubmit = async (data: any) => {
     setSubmitting(true);
@@ -112,25 +136,21 @@ export default function TodosPage() {
         formData.append('due_date', data.due_date.toISOString());
       }
 
+      if (data.assigned_to) {
+        formData.append('assigned_to', data.assigned_to);
+      }
+
       if (data.attachments) {
         data.attachments.forEach((file: File) => {
           formData.append('attachments', file);
         });
       }
 
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
-
       const url = editingTodo ? `/api/todos/${editingTodo.id}` : '/api/todos';
       const method = editingTodo ? 'PUT' : 'POST';
 
       const response = await fetch(url, {
         method,
-        headers: {
-          'Cookie': `auth-token=${token}`,
-        },
         body: formData,
       });
 
@@ -155,16 +175,8 @@ export default function TodosPage() {
     if (!deletingTodo) return;
 
     try {
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
-
       const response = await fetch(`/api/todos/${deletingTodo.id}`, {
         method: 'DELETE',
-        headers: {
-          'Cookie': `auth-token=${token}`,
-        },
       });
 
       if (response.ok) {
@@ -199,6 +211,19 @@ export default function TodosPage() {
     }
   };
 
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (active.id !== over?.id) {
+      setTodos((items) => {
+        const oldIndex = items.findIndex((item) => item.id === active.id);
+        const newIndex = items.findIndex((item) => item.id === over?.id);
+
+        return arrayMove(items, oldIndex, newIndex);
+      });
+    }
+  };
+
   if (loading || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -230,6 +255,15 @@ export default function TodosPage() {
             </Button>
           </div>
 
+          {/* Filter Tabs */}
+          <Tabs value={filter} onValueChange={(value) => setFilter(value as any)}>
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="all">All Todos</TabsTrigger>
+              <TabsTrigger value="assigned_to_me">Assigned to Me</TabsTrigger>
+              <TabsTrigger value="created_by_me">Created by Me</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
           {/* Todos Grid */}
           {todos.length === 0 ? (
             <Card>
@@ -248,77 +282,39 @@ export default function TodosPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {todos.map((todo) => (
-                <Card key={todo.id} className="hover:shadow-md transition-shadow">
-                  <CardHeader>
-                    <div className="flex justify-between items-start">
-                      <CardTitle className="text-lg line-clamp-2">{todo.title}</CardTitle>
-                      <div className="flex space-x-1 ml-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditingTodo(todo);
-                            setShowForm(true);
-                          }}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setDeletingTodo(todo)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {todo.description && (
-                      <CardDescription className="line-clamp-3">
-                        {todo.description}
-                      </CardDescription>
-                    )}
-                    
-                    <div className="flex flex-wrap gap-2">
-                      <Badge className={getPriorityColor(todo.priority)}>
-                        {todo.priority}
-                      </Badge>
-                      <Badge className={getStatusColor(todo.status)}>
-                        {todo.status.replace('_', ' ')}
-                      </Badge>
-                    </div>
-
-                    {todo.due_date && (
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Calendar className="h-4 w-4 mr-1" />
-                        Due: {format(new Date(todo.due_date), 'MMM d, yyyy')}
-                      </div>
-                    )}
-
-                    {todo.attachments && todo.attachments.length > 0 && (
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Paperclip className="h-4 w-4 mr-1" />
-                        {todo.attachments.length} attachment{todo.attachments.length > 1 ? 's' : ''}
-                      </div>
-                    )}
-
-                    <div className="text-xs text-gray-500 pt-2 border-t">
-                      Created: {format(new Date(todo.created_at), 'MMM d, yyyy')}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={todos.map(todo => todo.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {todos.map((todo) => (
+                    <DraggableTodo
+                      key={todo.id}
+                      todo={todo}
+                      onEdit={(todo) => {
+                        setEditingTodo(todo);
+                        setShowForm(true);
+                      }}
+                      onDelete={setDeletingTodo}
+                      getPriorityColor={getPriorityColor}
+                      getStatusColor={getStatusColor}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
           )}
         </div>
       </main>
 
       {/* Todo Form Dialog */}
       <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingTodo ? 'Edit Todo' : 'Create New Todo'}
@@ -338,6 +334,7 @@ export default function TodosPage() {
               setEditingTodo(null);
             }}
             isLoading={submitting}
+            users={users}
           />
         </DialogContent>
       </Dialog>
@@ -349,7 +346,7 @@ export default function TodosPage() {
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. This will permanently delete the todo
-              "{deletingTodo?.title}".
+              &quot;{deletingTodo?.title}&quot;.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

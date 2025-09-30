@@ -10,34 +10,40 @@ export async function GET(
   if (authResult instanceof NextResponse) return authResult;
   const { user } = authResult;
 
-  const client = await pool.connect();
   try {
-    let query = 'SELECT * FROM todos WHERE id = $1';
-    let queryParams = [params.id];
+    let query = `
+      SELECT t.*, 
+             creator.name as created_by_name, 
+             assignee.name as assigned_to_name
+      FROM todos t
+      LEFT JOIN users creator ON t.created_by = creator.id
+      LEFT JOIN users assignee ON t.assigned_to = assignee.id
+      WHERE t.id = $1
+    `;
+    const queryParams: any[] = [params.id];
 
     if (user.role !== 'admin') {
-      query += ' AND user_id = $2';
+      query += ' AND (t.created_by = $2 OR t.assigned_to = $2)';
       queryParams.push(user.id);
     }
 
-    const result = await client.query(query, queryParams);
+    const { rows } = await pool.query(query, queryParams);
+    const result = rows[0];
     
-    if (result.rows.length === 0) {
+    if (!result) {
       return NextResponse.json(
         { error: 'Todo not found' },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({ todo: result.rows[0] });
+    return NextResponse.json({ todo: result });
   } catch (error) {
     console.error('Error fetching todo:', error);
     return NextResponse.json(
       { error: 'Failed to fetch todo' },
       { status: 500 }
     );
-  } finally {
-    client.release();
   }
 }
 
@@ -56,6 +62,7 @@ export async function PUT(
     const priority = formData.get('priority') as string;
     const status = formData.get('status') as string;
     const due_date = formData.get('due_date') as string;
+    const assigned_to = formData.get('assigned_to') as string;
     const files = formData.getAll('attachments') as File[];
 
     if (!title) {
@@ -65,70 +72,87 @@ export async function PUT(
       );
     }
 
-    // Handle file uploads
-    const attachments: string[] = [];
-    for (const file of files) {
-      if (file instanceof File && file.size > 0) {
-        const bytes = await file.arrayBuffer();
-        const buffer = Buffer.from(bytes);
-        
-        const fs = require('fs');
-        const path = require('path');
-        const uploadDir = path.join(process.cwd(), 'public/uploads');
-        
-        if (!fs.existsSync(uploadDir)) {
-          fs.mkdirSync(uploadDir, { recursive: true });
-        }
-
-        const filename = `${Date.now()}-${file.name}`;
-        const filepath = path.join(uploadDir, filename);
-        
-        fs.writeFileSync(filepath, buffer);
-        attachments.push(`/uploads/${filename}`);
-      }
-    }
-
-    const client = await pool.connect();
     try {
-      let query = 'UPDATE todos SET title = $1, description = $2, priority = $3, status = $4, due_date = $5, updated_at = CURRENT_TIMESTAMP';
-      let queryParams = [
-        title,
-        description || null,
-        priority || 'medium',
-        status || 'pending',
-        due_date ? new Date(due_date) : null,
-      ];
+      // Get current todo to check permissions and get existing attachments
+      const currentRes = await pool.query(
+        'SELECT * FROM todos WHERE id = $1 AND (created_by = $2 OR assigned_to = $2)',
+        [params.id, user.id]
+      );
+      const currentTodo = currentRes.rows[0] as any;
 
-      if (attachments.length > 0) {
-        query += ', attachments = $6';
-        queryParams.push(attachments);
-      }
-
-      query += ` WHERE id = $${queryParams.length + 1}`;
-      queryParams.push(params.id);
-
-      if (user.role !== 'admin') {
-        query += ` AND user_id = $${queryParams.length + 1}`;
-        queryParams.push(user.id);
-      }
-
-      query += ' RETURNING *';
-
-      const result = await client.query(query, queryParams);
-
-      if (result.rows.length === 0) {
+      if (!currentTodo) {
         return NextResponse.json(
           { error: 'Todo not found' },
           { status: 404 }
         );
       }
 
+      const existingAttachments = Array.isArray(currentTodo.attachments)
+        ? currentTodo.attachments
+        : (currentTodo.attachments ? JSON.parse(currentTodo.attachments) : []);
+
+      // Handle file uploads
+      const newAttachments: string[] = [];
+      for (const file of files) {
+        if (file instanceof File && file.size > 0) {
+          const bytes = await file.arrayBuffer();
+          const buffer = Buffer.from(bytes);
+          
+          const fs = require('fs');
+          const path = require('path');
+          const uploadDir = path.join(process.cwd(), 'public/uploads');
+          
+          if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true });
+          }
+
+          const filename = `${Date.now()}-${file.name}`;
+          const filepath = path.join(uploadDir, filename);
+          
+          fs.writeFileSync(filepath, buffer);
+          const fileUrl = `/uploads/${filename}`;
+          newAttachments.push(fileUrl);
+
+          // Create file record
+          await pool.query(
+            'INSERT INTO files (filename, original_name, file_path, file_size, mime_type, todo_id, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+            [filename, file.name, filepath, file.size, file.type, params.id, user.id]
+          );
+        }
+      }
+
+      const allAttachments = [...existingAttachments, ...newAttachments];
+
+      // Update todo
+      const updateRes = await pool.query(
+        'UPDATE todos SET title = $1, description = $2, priority = $3, status = $4, due_date = $5, assigned_to = $6, attachments = $7, updated_at = CURRENT_TIMESTAMP WHERE id = $8 RETURNING *',
+        [
+          title,
+          description || null,
+          priority || 'medium',
+          status || 'pending',
+          due_date ? new Date(due_date).toISOString() : null,
+          assigned_to ? parseInt(assigned_to) : currentTodo.assigned_to,
+          allAttachments,
+          params.id,
+        ]
+      );
+      const result = updateRes.rows[0];
+
+      // Create notification if assigned to someone else
+      if (assigned_to && parseInt(assigned_to) !== user.id) {
+        await pool.query(
+          'INSERT INTO notifications (user_id, todo_id, type, message) VALUES ($1, $2, $3, $4)',
+          [parseInt(assigned_to), params.id, 'assignment', `You have been assigned a todo: "${title}"`]
+        );
+      }
+
       return NextResponse.json({
         message: 'Todo updated successfully',
-        todo: result.rows[0],
+        todo: result,
       });
-    } finally {
-      client.release();
+    } catch (error) {
+      throw error;
     }
   } catch (error) {
     console.error('Error updating todo:', error);
@@ -147,40 +171,49 @@ export async function DELETE(
   if (authResult instanceof NextResponse) return authResult;
   const { user } = authResult;
 
-  const client = await pool.connect();
   try {
-    let query = 'DELETE FROM todos WHERE id = $1';
-    let queryParams = [params.id];
+    // Check if user can delete this todo
+    let query = 'SELECT * FROM todos WHERE id = $1';
+    const queryParams: any[] = [params.id];
 
     if (user.role !== 'admin') {
-      query += ' AND user_id = $2';
+      query += ' AND (created_by = $2 OR assigned_to = $2)';
       queryParams.push(user.id);
     }
 
-    query += ' RETURNING *';
+    const todoRes = await pool.query(query, queryParams);
+    const todo = todoRes.rows[0];
 
-    const result = await client.query(query, queryParams);
-
-    if (result.rows.length === 0) {
+    if (!todo) {
       return NextResponse.json(
         { error: 'Todo not found' },
         { status: 404 }
       );
     }
 
-    // Delete associated files
-    const todo = result.rows[0];
-    if (todo.attachments && todo.attachments.length > 0) {
-      const fs = require('fs');
-      const path = require('path');
-      
-      todo.attachments.forEach((attachment: string) => {
-        const filepath = path.join(process.cwd(), 'public', attachment);
-        if (fs.existsSync(filepath)) {
-          fs.unlinkSync(filepath);
-        }
-      });
+    // Delete associated files from database and filesystem
+    const filesResult = await pool.query(
+      'SELECT * FROM files WHERE todo_id = $1',
+      [params.id]
+    );
+
+    const fs = require('fs');
+    const path = require('path');
+    
+    for (const file of filesResult.rows) {
+      if (fs.existsSync(file.file_path)) {
+        fs.unlinkSync(file.file_path);
+      }
     }
+
+    // Delete file records
+    await pool.query('DELETE FROM files WHERE todo_id = $1', [params.id]);
+
+    // Delete notifications
+    await pool.query('DELETE FROM notifications WHERE todo_id = $1', [params.id]);
+
+    // Delete todo
+    await pool.query('DELETE FROM todos WHERE id = $1', [params.id]);
 
     return NextResponse.json({
       message: 'Todo deleted successfully',
@@ -191,7 +224,5 @@ export async function DELETE(
       { error: 'Failed to delete todo' },
       { status: 500 }
     );
-  } finally {
-    client.release();
   }
 }

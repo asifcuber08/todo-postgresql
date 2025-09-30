@@ -45,7 +45,7 @@ export default function LoginPage() {
 
       if (response.ok) {
         toast.success('Login successful!');
-        document.cookie = `auth-token=${result.token}; path=/; max-age=604800`; // 7 days
+        // Cookie is now set by the server via Set-Cookie header
         
         // Redirect based on role
         if (result.user.role === 'admin') {

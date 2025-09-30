@@ -1,10 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Removed static export to enable API routes, middleware, and dynamic rendering
-  eslint: {
-    ignoreDuringBuilds: true,
+  webpack: (config, { isServer }) => {
+    // Client-side builds ke liye fs disable karo
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+      };
+    }
+    return config;
   },
-  images: { unoptimized: true },
 };
 
-module.exports = nextConfig;
+export default nextConfig;
