@@ -10,7 +10,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { User, Mail, Calendar, Shield, Upload, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { getUserFromToken } from '@/lib/auth-client';
 
 interface User {
   id: number;
@@ -37,17 +36,20 @@ export default function ProfilePage() {
 
   const loadData = async () => {
     try {
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
+      // Fetch user data using the API endpoint
+      const response = await fetch('/api/auth/me', { 
+        credentials: 'include',
+        cache: 'no-store'
+      });
 
-      if (!token) {
+      if (!response.ok) {
         window.location.href = '/auth/login';
         return;
       }
 
-      const userData = await getUserFromToken(token);
+      const data = await response.json();
+      const userData = data.user;
+
       if (!userData) {
         window.location.href = '/auth/login';
         return;
@@ -59,6 +61,7 @@ export default function ProfilePage() {
     } catch (error) {
       console.error('Error loading profile:', error);
       toast.error('Failed to load profile');
+      window.location.href = '/auth/login';
     } finally {
       setLoading(false);
     }
@@ -84,11 +87,6 @@ export default function ProfilePage() {
 
     setSaving(true);
     try {
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
-
       const formData = new FormData();
       formData.append('name', name);
       if (avatarFile) {
@@ -97,15 +95,14 @@ export default function ProfilePage() {
 
       const response = await fetch('/api/profile', {
         method: 'PUT',
-        headers: {
-          'Cookie': `auth-token=${token}`,
-        },
+        credentials: 'include',
         body: formData,
       });
 
       if (response.ok) {
         const data = await response.json();
         setUser(data.user);
+        setAvatarFile(null);
         toast.success('Profile updated successfully');
       } else {
         const error = await response.json();
@@ -244,7 +241,7 @@ export default function ProfilePage() {
                       <div className="relative">
                         <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                         <Input
-                          value={user.status.charAt(0).toUpperCase() + user.status.slice(1)}
+                          value={user.status ? user.status.charAt(0).toUpperCase() + user.status.slice(1) : 'Active'}
                           disabled
                           className="pl-10 bg-gray-50"
                         />

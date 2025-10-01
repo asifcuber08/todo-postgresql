@@ -26,7 +26,6 @@ import {
 import { Plus, Edit, Trash2, Calendar, Paperclip, Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { getUserFromToken } from '@/lib/auth-client';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DraggableTodo } from '@/components/ui/draggable-todo';
 import {
@@ -88,7 +87,20 @@ export default function TodosPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const userData = await getUserFromToken('');
+      // Fetch user data using the API endpoint
+      const meResponse = await fetch('/api/auth/me', {
+        credentials: 'include',
+        cache: 'no-store'
+      });
+
+      if (!meResponse.ok) {
+        window.location.href = '/auth/login';
+        return;
+      }
+
+      const meData = await meResponse.json();
+      const userData = meData.user;
+
       if (!userData) {
         window.location.href = '/auth/login';
         return;
@@ -97,7 +109,9 @@ export default function TodosPage() {
       setUser(userData);
 
       // Load todos with current filter
-      const todosResponse = await fetch(`/api/todos?filter=${filter}`);
+      const todosResponse = await fetch(`/api/todos?filter=${filter}`, {
+        credentials: 'include'
+      });
 
       if (todosResponse.ok) {
         const data = await todosResponse.json();
@@ -105,7 +119,9 @@ export default function TodosPage() {
       }
 
       // Load users for assignment dropdown
-      const usersResponse = await fetch('/api/admin/users');
+      const usersResponse = await fetch('/api/admin/users', {
+        credentials: 'include'
+      });
 
       if (usersResponse.ok) {
         const usersData = await usersResponse.json();
@@ -151,6 +167,7 @@ export default function TodosPage() {
 
       const response = await fetch(url, {
         method,
+        credentials: 'include',
         body: formData,
       });
 
@@ -177,6 +194,7 @@ export default function TodosPage() {
     try {
       const response = await fetch(`/api/todos/${deletingTodo.id}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
 
       if (response.ok) {

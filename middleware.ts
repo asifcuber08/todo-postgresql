@@ -18,10 +18,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth/login', request.url));
   }
 
-  // If has token and trying to access the root page, send to dashboard
-  if (token && pathname === '/') {
-    return NextResponse.redirect(new URL('/dashboard', request.url));
-  }
+  // Allow access to homepage regardless of authentication status
+  // Users can manually navigate to dashboard via Sign In button
 
   return NextResponse.next();
 }

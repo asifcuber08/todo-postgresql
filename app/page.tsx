@@ -1,25 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckSquare, Users, FileText, Shield, Upload, BarChart } from 'lucide-react';
 import Link from 'next/link';
 
 export default function HomePage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    // Check if user is already logged in using server cookie
-    fetch('/api/auth/me')
-      .then((response) => {
-        if (response.ok) {
-          router.push('/dashboard');
-        }
-      })
-      .catch(() => {/* ignore */});
-  }, [router]);
+  // Removed auto-redirect to allow users to see the homepage
+  // Users can manually navigate to dashboard via Sign In button
 
   const features = [
     {

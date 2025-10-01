@@ -14,6 +14,9 @@ export interface User {
   name: string;
   role: string;
   avatar?: string;
+  status?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -46,7 +49,7 @@ export async function getUserFromToken(token: string): Promise<User | null> {
 
   try {
     const { rows } = await pool.query(
-      'SELECT id, email, name, role, avatar FROM users WHERE id = $1',
+      'SELECT id, email, name, role, avatar, status, created_at, updated_at FROM users WHERE id = $1',
       [decoded.userId]
     );
     return rows[0] || null;

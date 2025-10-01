@@ -68,7 +68,10 @@ export default function ReportsPage() {
 
   const loadData = async () => {
     try {
-      const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+      const meRes = await fetch('/api/auth/me', { 
+        credentials: 'include',
+        cache: 'no-store' 
+      });
 
       if (!meRes.ok) {
         window.location.href = '/auth/login';
@@ -78,7 +81,7 @@ export default function ReportsPage() {
       const me = await meRes.json();
       setUser(me.user);
 
-      const todosResponse = await fetch('/api/todos');
+      const todosResponse = await fetch('/api/todos', { credentials: 'include' });
 
       if (todosResponse.ok) {
         const data = await todosResponse.json();

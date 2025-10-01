@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Download, FileText, Image, File, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { getUserFromToken } from '@/lib/auth-client';
 
 interface User {
   id: number;
@@ -42,7 +41,20 @@ export default function FilesPage() {
 
   const loadData = async () => {
     try {
-      const userData = await getUserFromToken('');
+      // Fetch user data using the API endpoint
+      const meResponse = await fetch('/api/auth/me', {
+        credentials: 'include',
+        cache: 'no-store'
+      });
+
+      if (!meResponse.ok) {
+        window.location.href = '/auth/login';
+        return;
+      }
+
+      const meData = await meResponse.json();
+      const userData = meData.user;
+
       if (!userData) {
         window.location.href = '/auth/login';
         return;
@@ -50,7 +62,7 @@ export default function FilesPage() {
 
       setUser(userData);
 
-      const response = await fetch('/api/files');
+      const response = await fetch('/api/files', { credentials: 'include' });
 
       if (response.ok) {
         const data = await response.json();

@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { getUserFromToken } from '@/lib/auth-client';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,7 +55,20 @@ export default function AdminUsersPage() {
 
   const loadData = async () => {
     try {
-      const userData = await getUserFromToken('');
+      // Fetch user data using the API endpoint
+      const meResponse = await fetch('/api/auth/me', {
+        credentials: 'include',
+        cache: 'no-store'
+      });
+
+      if (!meResponse.ok) {
+        window.location.href = '/auth/login';
+        return;
+      }
+
+      const meData = await meResponse.json();
+      const userData = meData.user;
+
       if (!userData) {
         window.location.href = '/auth/login';
         return;
@@ -69,7 +81,7 @@ export default function AdminUsersPage() {
 
       setUser(userData);
 
-      const response = await fetch('/api/admin/users');
+      const response = await fetch('/api/admin/users', { credentials: 'include' });
 
       if (response.ok) {
         const data = await response.json();
@@ -86,16 +98,11 @@ export default function AdminUsersPage() {
   const handleStatusChange = async (userId: number, newStatus: string) => {
     setUpdating(userId);
     try {
-      const token = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('auth-token='))
-        ?.split('=')[1];
-
       const response = await fetch('/api/admin/users', {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Cookie': `auth-token=${token}`,
         },
         body: JSON.stringify({
           userId,

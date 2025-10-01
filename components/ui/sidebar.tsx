@@ -58,8 +58,25 @@ export function Sidebar({ user }: SidebarProps) {
   const navItems = user.role === 'admin' ? adminNavItems : userNavItems;
 
   const handleLogout = async () => {
-    document.cookie = 'auth-token=; Max-Age=0; path=/';
-    router.push('/');
+    try {
+      // Clear all possible cookie variations
+      const cookieOptions = [
+        'auth-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;',
+        'auth-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=' + window.location.hostname + ';',
+        'auth-token=; Max-Age=0; path=/;',
+      ];
+      
+      cookieOptions.forEach(option => {
+        document.cookie = option;
+      });
+      
+      // Force a full page reload to clear all state
+      window.location.replace('/');
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Fallback
+      window.location.href = '/';
+    }
   };
 
   const SidebarContent = () => (

@@ -85,7 +85,10 @@ export default function AdminTodosPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+      const meRes = await fetch('/api/auth/me', { 
+        credentials: 'include',
+        cache: 'no-store' 
+      });
 
       if (!meRes.ok) {
         window.location.href = '/auth/login';
@@ -103,7 +106,7 @@ export default function AdminTodosPage() {
       setUser(userData);
 
       // Load all todos (admin sees everything)
-      const todosResponse = await fetch('/api/todos');
+      const todosResponse = await fetch('/api/todos', { credentials: 'include' });
 
       if (todosResponse.ok) {
         const data = await todosResponse.json();
@@ -111,7 +114,7 @@ export default function AdminTodosPage() {
       }
 
       // Load users for assignment dropdown
-      const usersResponse = await fetch('/api/admin/users');
+      const usersResponse = await fetch('/api/admin/users', { credentials: 'include' });
 
       if (usersResponse.ok) {
         const usersData = await usersResponse.json();
@@ -157,6 +160,7 @@ export default function AdminTodosPage() {
 
       const response = await fetch(url, {
         method,
+        credentials: 'include',
         body: formData,
       });
 
@@ -183,6 +187,7 @@ export default function AdminTodosPage() {
     try {
       const response = await fetch(`/api/todos/${deletingTodo.id}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
 
       if (response.ok) {
